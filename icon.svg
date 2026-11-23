@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Voice polish">
+  <defs>
+    <linearGradient id="vp-nib" x1="14" y1="50" x2="46" y2="18" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#3f7fd6"/>
+      <stop offset="1" stop-color="#7a5bd6"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#12161f"/>
+  <path d="M44.6 16.8a4.2 4.2 0 0 0-5.9 0L20.4 35.1l-2.6 8.9a1.6 1.6 0 0 0 2 2l8.9-2.6 18.3-18.3a4.2 4.2 0 0 0-.4-6.3Zm-6.9 4.4 4.7 4.7-13.9 13.9-5.6 1.6 1.6-5.6 13.2-14.6Z" fill="url(#vp-nib)"/>
+  <path d="M46.5 36.2l1.5 3.9 3.9 1.5-3.9 1.5-1.5 3.9-1.5-3.9-3.9-1.5 3.9-1.5 1.5-3.9Z" fill="#8fb6f5"/>
+  <path d="M15.5 20.5l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1 1-2.6Z" fill="#c9d8f2"/>
+  <circle cx="52" cy="22" r="2" fill="#8fb6f5"/>
+</svg>

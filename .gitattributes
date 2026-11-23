@@ -1,0 +1,11 @@
+# 统一换行，避免 Windows / Linux / CI 的 diff 打架
+* text=auto eol=lf
+
+# 二进制资源，别让 git 当文本改
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.tgz binary
