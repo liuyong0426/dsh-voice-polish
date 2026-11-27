@@ -1,5 +1,5 @@
 /**
- * Host half of @local/voice-polish.
+ * Host half of @liuyong0426/dsh-voice-polish.
  *
  * Owns the one operation this plugin provides: turning a raw dictated draft into
  * clean prose, and optionally into a stronger prompt. It is exposed to the
@@ -15,7 +15,7 @@ import { promises as fs } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-export const name = '@local/voice-polish'
+export const name = '@liuyong0426/dsh-voice-polish'
 
 const ROUTE_BASE = '/plugins/voice-polish'
 const BODY_LIMIT = 1024 * 1024

@@ -1,10 +1,28 @@
 {
-  "name": "@local/voice-polish",
+  "name": "@liuyong0426/dsh-voice-polish",
   "version": "1.0.0",
-  "private": true,
   "description": "Tidy dictated drafts into coherent prose and optionally strengthen them into prompts.",
   "type": "module",
   "main": "index.js",
+  "icon": "./icon.svg",
+  "license": "MIT",
+  "author": "liuyong0426",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liuyong0426/dsh-voice-polish.git"
+  },
+  "homepage": "https://github.com/liuyong0426/dsh-voice-polish#readme",
+  "bugs": {
+    "url": "https://github.com/liuyong0426/dsh-voice-polish/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "voice",
+    "dictation",
+    "polish"
+  ],
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -18,9 +36,12 @@
     "cordis.patch.yml",
     "icon.svg",
     "locale/*.json",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
-  "license": "UNLICENSED",
+  "publishConfig": {
+    "access": "public"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"

@@ -2,6 +2,33 @@
 
 把语音输入法识别出来的口述草稿整理成逻辑连贯的书面文字，并可以选择进一步增强为提示词。
 
+## 安装
+
+> **当前状态**：npm 包 `@liuyong0426/dsh-voice-polish` 还没发布，**从源码安装现在就能用**；npm 安装命令等首次发布后再启用。
+
+### 从源码安装（现在可用）
+
+```bash
+git clone https://github.com/liuyong0426/dsh-voice-polish.git
+cd dsh-voice-polish
+```
+
+然后在 DSH 桌面版「插件 → 添加插件」里填本仓库目录路径（以 link 方式安装），启用后重启 DSH 生效。插件不依赖构建步骤，也不需要 `pnpm install`。
+
+### 从 npm 安装（发布后可用）
+
+DSH 桌面版：**插件 → 添加插件**，输入 `@liuyong0426/dsh-voice-polish`，安装后启用。
+
+命令行（`dsh web` 等其他 profile）：
+
+```bash
+dsh plugin --profile web add @liuyong0426/dsh-voice-polish@latest
+```
+
+### 本地开发时不要和发布版撞名
+
+本仓库的包名就是发布名 `@liuyong0426/dsh-voice-polish`，`cordis.patch.yml` 里的 `name` 与 `client.js` 里模块的 `id` 也都是这个名字。以 link 方式装本地目录时，profile 里只会有这一份包，不会和将来从 npm 装的同名包并存冲突。如果你在同一个 profile 里同时保留了旧的 `@local/voice-polish`，先卸载它再装本包。
+
 ## 用法
 
 输入框右侧、模型选择器和麦克风左边会多出两个控件：

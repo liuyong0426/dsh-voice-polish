@@ -14,7 +14,7 @@
  */
 
 window.__ModuleLoader__.load({
-  id: '@local/voice-polish',
+  id: '@liuyong0426/dsh-voice-polish',
   factory(require) {
     const React = require('react')
     const h = React.createElement
@@ -897,6 +897,6 @@ window.__ModuleLoader__.load({
       )
     }
 
-    return { apply, inject: ['slots'], name: '@local/voice-polish' }
+    return { apply, inject: ['slots'], name: '@liuyong0426/dsh-voice-polish' }
   },
 })
