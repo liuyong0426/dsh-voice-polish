@@ -101,6 +101,7 @@ window.__ModuleLoader__.load({
         enhanceTitle: '整理的同时增强为提示词',
         busy: '正在整理…',
         failed: '整理失败',
+        fallback: '模型没有给出可用结果，已用本地规则整理',
         empty: '草稿是空的',
         nav: '语音整理',
         pageTitle: '语音整理',
@@ -132,6 +133,7 @@ window.__ModuleLoader__.load({
         enhanceTitle: 'Also turn the draft into a stronger prompt',
         busy: 'Polishing…',
         failed: 'Polish failed',
+        fallback: 'The model returned nothing usable, so the local rules polished it',
         empty: 'The draft is empty',
         nav: 'Voice polish',
         pageTitle: 'Voice polish',
@@ -210,12 +212,17 @@ window.__ModuleLoader__.load({
     }
 
     function polishText(text, mode) {
-      return postJson(`${ROUTE}/polish`, { text, mode }).then((payload) => payload.text)
+      return postJson(`${ROUTE}/polish`, { text, mode })
     }
 
-    /** The span that appeared between two drafts (common prefix/suffix trimmed). */
-    function insertedSegment(previous, next) {
-      if (typeof previous !== 'string' || typeof next !== 'string') return ''
+    /**
+     * The span that appeared between two drafts (common prefix/suffix trimmed).
+     * Returns offsets into `next` so a caller can rewrite just that span and
+     * splice the result back, leaving every other character of the draft — in
+     * particular anything the user pasted — exactly as it was.
+     */
+    function diffSpan(previous, next) {
+      if (typeof previous !== 'string' || typeof next !== 'string') return null
       const limit = Math.min(previous.length, next.length)
       let start = 0
       while (start < limit && previous[start] === next[start]) start += 1
@@ -225,7 +232,8 @@ window.__ModuleLoader__.load({
         endPrevious -= 1
         endNext -= 1
       }
-      return next.slice(start, endNext)
+      if (endNext <= start) return null
+      return { start, end: endNext, text: next.slice(start, endNext) }
     }
 
     function frozenPhase(phase) {
@@ -327,6 +335,7 @@ window.__ModuleLoader__.load({
         const [enhance, setEnhance] = React.useState(false)
         const [busy, setBusy] = React.useState(false)
         const [error, setError] = React.useState('')
+        const [notice, setNotice] = React.useState('')
 
         const settingsRef = React.useRef(null)
         const enhanceRef = React.useRef(false)
@@ -336,6 +345,19 @@ window.__ModuleLoader__.load({
         const suppressRef = React.useRef(null)
         const timerRef = React.useRef(null)
         const aliveRef = React.useRef(true)
+
+        /**
+         * Undo slots for the passes this plugin performed, newest last.
+         *
+         * Only the plugin's own writes live here. The browser's native undo stack
+         * knows nothing about a programmatic `setDraft`, so letting Ctrl+Z fall
+         * through to it after a polish restores whatever was in the field before —
+         * typically the last thing the user pasted — and wipes the dictation.
+         * Once the plugin has written to this composer, it owns Ctrl+Z.
+         */
+        const undoRef = React.useRef([])
+        const redoRef = React.useRef([])
+        const touchedRef = React.useRef(false)
 
         settingsRef.current = settings
         enhanceRef.current = enhance
@@ -367,18 +389,66 @@ window.__ModuleLoader__.load({
           }
         }, [])
 
-        const applyText = React.useCallback(
+        /**
+         * Record one of this plugin's own writes so Ctrl+Z can step back over it.
+         * The entry keeps the whole before/after draft, not just the polished
+         * span: undo has to restore exactly the text the user had, including any
+         * paste that was sitting next to the dictation.
+         */
+        const pushUndo = React.useCallback((applied) => {
+          touchedRef.current = true
+          undoRef.current.push({ before: applied.before, after: applied.after })
+          if (undoRef.current.length > 50) undoRef.current.shift()
+          redoRef.current.length = 0
+        }, [])
+
+        /**
+         * Write a draft this plugin chose itself (undo/redo). Suppressed from the
+         * auto-tidy diff so stepping back is never mistaken for a new dictation.
+         */
+        const writeDraft = React.useCallback(
           (text) => {
-            if (!inputActions || typeof inputActions.setDraft !== 'function') return
+            if (!inputActions || typeof inputActions.setDraft !== 'function') return false
             suppressRef.current = text
             previousDraftRef.current = text
+            if (timerRef.current !== null) {
+              clearTimeout(timerRef.current)
+              timerRef.current = null
+            }
             inputActions.setDraft(text)
+            return true
+          },
+          [inputActions],
+        )
+
+        /**
+         * Swap one span of the draft for the polished text.
+         *
+         * Never a blind whole-draft write: everything the user typed, pasted or
+         * edited while the model was thinking stays byte-for-byte intact, and
+         * only the span that was actually polished is replaced. When that span is
+         * no longer in the draft the result is dropped rather than clobbering
+         * newer input. Returns the before/after pair the undo slot needs.
+         */
+        const applyResult = React.useCallback(
+          (sourceText, resultText, span) => {
+            if (!inputActions || typeof inputActions.setDraft !== 'function') return null
+            const current = String(draftRef.current == null ? '' : draftRef.current)
+            let at = -1
+            if (span && current.slice(span.start, span.end) === sourceText) at = span.start
+            else at = current.indexOf(sourceText)
+            if (at < 0) return null
+            const next = `${current.slice(0, at)}${resultText}${current.slice(at + sourceText.length)}`
+            suppressRef.current = next
+            previousDraftRef.current = next
+            inputActions.setDraft(next)
+            return { before: current, after: next }
           },
           [inputActions],
         )
 
         const run = React.useCallback(
-          async (source, mode) => {
+          async (source, mode, span) => {
             if (busyRef.current) return
             const text = typeof source === 'string' ? source : draftRef.current
             if (typeof text !== 'string' || text.trim() === '') {
@@ -388,10 +458,21 @@ window.__ModuleLoader__.load({
             busyRef.current = true
             setBusy(true)
             setError('')
+            setNotice('')
             try {
-              const result = await polishText(text, mode)
+              const payload = await polishText(text, mode)
               if (!aliveRef.current) return
-              applyText(result)
+              const result = payload && typeof payload.text === 'string' ? payload.text : ''
+              if (result.trim() === '') {
+                setError(t('failed'))
+                return
+              }
+              const applied = applyResult(text, result, span)
+              // The draft moved on while the model was working: keep the newer
+              // text and drop this stale result instead of overwriting it.
+              if (!applied) return
+              pushUndo(applied)
+              if (payload.degraded === true) setNotice(t('fallback'))
             } catch (failure) {
               if (!aliveRef.current) return
               setError(failure && failure.message ? String(failure.message) : String(failure))
@@ -400,13 +481,16 @@ window.__ModuleLoader__.load({
               if (aliveRef.current) setBusy(false)
             }
           },
-          [applyText, t],
+          [applyResult, t],
         )
 
         // A different session owns a different draft: re-baseline instead of
         // diffing the two drafts and mistaking the whole switch for an insertion.
         React.useEffect(() => {
           previousDraftRef.current = typeof draft === 'string' ? draft : ''
+          undoRef.current.length = 0
+          redoRef.current.length = 0
+          touchedRef.current = false
           suppressRef.current = null
           if (timerRef.current !== null) {
             clearTimeout(timerRef.current)
@@ -439,7 +523,9 @@ window.__ModuleLoader__.load({
           if (frozenPhase(phase)) return
           if (busyRef.current) return
           const minimum = Number(config.minAutoChars) > 0 ? Number(config.minAutoChars) : 12
-          const inserted = insertedSegment(previous, next)
+          const span = diffSpan(previous, next)
+          if (!span) return
+          const inserted = span.text
           if (inserted.length < minimum) return
           if (inserted.includes('\n')) return
           // A deletion or a paste replacing a selection is an edit, not dictation.
@@ -448,13 +534,65 @@ window.__ModuleLoader__.load({
           if (!looksLikeDictation(inserted)) return
 
           const snapshot = next
+          const target = span
           timerRef.current = setTimeout(() => {
             timerRef.current = null
             if (!aliveRef.current) return
             if (draftRef.current !== snapshot) return
-            void run(snapshot, enhanceRef.current ? 'enhance' : 'tidy')
+            // Only the dictated span is sent and replaced, so a paste that was
+            // already in the composer is never rewritten along with it.
+            void run(target.text, enhanceRef.current ? 'enhance' : 'tidy', target)
           }, AUTO_DELAY_MS)
         }, [draft, phase, run])
+
+        // Ctrl/Cmd+Z steps back over this plugin's own writes, and only those.
+        //
+        // The browser's native undo stack does not know about `setDraft`, so after
+        // a polish it would restore whatever the field held before — usually the
+        // last paste — and wipe the dictation. That is why the plugin takes Ctrl+Z
+        // over as soon as it has written to this composer: every step it undoes is
+        // a step it performed, restoring the exact text that preceded it.
+        React.useEffect(() => {
+          function onKeyDown(event) {
+            const key = String((event && event.key) || '').toLowerCase()
+            const modifier = event.ctrlKey || event.metaKey
+            if (!modifier || event.altKey) return
+            const redoKey = key === 'y' || (key === 'z' && event.shiftKey)
+            const undoKey = key === 'z' && !event.shiftKey
+            if (!undoKey && !redoKey) return
+
+            const stack = undoKey ? undoRef.current : redoRef.current
+            if (!inputActions || typeof inputActions.setDraft !== 'function') return
+            if (stack.length === 0) {
+              // Nothing of ours left to step back over, but this composer has been
+              // written by the plugin: letting the native undo run here would
+              // restore pre-polish field content (usually a paste) and destroy the
+              // dictation, so the keystroke is swallowed instead.
+              if (touchedRef.current) {
+                event.preventDefault()
+                event.stopPropagation()
+              }
+              return
+            }
+            const entry = stack[stack.length - 1]
+            const current = String(draftRef.current == null ? '' : draftRef.current)
+            const expected = undoKey ? entry.after : entry.before
+            if (current !== expected) {
+              // The draft was edited after the pass: those steps are stale.
+              stack.length = 0
+              return
+            }
+            event.preventDefault()
+            event.stopPropagation()
+            stack.pop()
+            const target = undoKey ? entry.before : entry.after
+            if (undoKey) redoRef.current.push(entry)
+            else undoRef.current.push(entry)
+            writeDraft(target)
+          }
+          window.addEventListener('keydown', onKeyDown, true)
+          return () => window.removeEventListener('keydown', onKeyDown, true)
+        }, [inputActions, writeDraft])
 
         const toggleEnhance = React.useCallback(() => {
           setEnhance((current) => {
@@ -466,8 +604,8 @@ window.__ModuleLoader__.load({
         }, [])
 
         const disabled = busy || typeof draft !== 'string' || draft.trim() === '' || frozenPhase(phase)
-        const autoOn = settings ? settings.autoTidy === true : true
-        const title = error || t('tidyTitle', { auto: autoOn ? 'on' : 'off' })
+        const autoOn = settings ? settings.autoTidy === true : false
+        const title = error || notice || t('tidyTitle', { auto: autoOn ? 'on' : 'off' })
 
         return h(
           'div',
@@ -517,7 +655,7 @@ window.__ModuleLoader__.load({
         const [provider, setProvider] = React.useState('')
         const [model, setModel] = React.useState('')
         const [models, setModels] = React.useState([])
-        const [autoTidy, setAutoTidy] = React.useState(true)
+        const [autoTidy, setAutoTidy] = React.useState(false)
         const [enhanceDefault, setEnhanceDefault] = React.useState(false)
         const [minAutoChars, setMinAutoChars] = React.useState('12')
         const [instructions, setInstructions] = React.useState('')
@@ -530,7 +668,7 @@ window.__ModuleLoader__.load({
           const settings = payload.settings || {}
           setProvider(settings.provider || '')
           setModel(settings.model || '')
-          setAutoTidy(settings.autoTidy !== false)
+          setAutoTidy(settings.autoTidy === true)
           setEnhanceDefault(settings.enhanceDefault === true)
           setMinAutoChars(String(settings.minAutoChars ?? 12))
           setInstructions(settings.instructions || '')
