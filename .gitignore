@@ -5,3 +5,8 @@ node_modules/
 Thumbs.db
 .idea/
 .vscode/
+
+# local snapshots
+*.bak-*
+.bak-*/
+
